@@ -1,0 +1,73 @@
+name: 텔레그램 chat_id 찾기 (1회용)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 봇 이름 / chat_id 조회
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          SAVED_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, urllib.request, urllib.error
+
+          tok = os.environ.get("TOKEN", "").strip()
+          saved = os.environ.get("SAVED_CHAT_ID", "").strip()
+
+          def call(method):
+              url = f"https://api.telegram.org/bot{tok}/{method}"
+              try:
+                  with urllib.request.urlopen(url, timeout=20) as r:
+                      return json.load(r)
+              except urllib.error.HTTPError as e:
+                  return json.loads(e.read() or b"{}") or {"ok": False, "description": str(e)}
+
+          print("=" * 60)
+          if not tok:
+              print("❌ TELEGRAM_BOT_TOKEN Secret 이 비어 있습니다.")
+              raise SystemExit(1)
+
+          me = call("getMe")
+          if not me.get("ok"):
+              print(f"❌ 토큰 오류: {me.get('description')}")
+              print("   → @BotFather /mybots → 봇 → API Token 값을 Secret 에 다시 저장하세요.")
+              raise SystemExit(1)
+          uname = me["result"]["username"]
+          print(f"✅ 토큰 정상. 이 토큰의 봇: @{uname}")
+          print(f"   텔레그램에서 @{uname} 을 검색해 START 를 누르고 아무 메시지나 보내세요.")
+          print("=" * 60)
+
+          # 저장된 chat_id 형식 점검 (숫자 외 문자 여부만 표시, 값 자체는 출력하지 않음)
+          if saved:
+              ok_fmt = saved.lstrip("-").isdigit()
+              print(f"현재 저장된 TELEGRAM_CHAT_ID: 길이 {len(saved)}자, "
+                    f"{'숫자 형식 OK' if ok_fmt else '⚠️ 숫자 외 문자(공백·기호 등) 포함'}")
+          else:
+              print("현재 저장된 TELEGRAM_CHAT_ID: 없음")
+
+          upd = call("getUpdates")
+          chats = {}
+          for u in upd.get("result", []):
+              m = u.get("message") or u.get("edited_message") or u.get("my_chat_member") or {}
+              c = m.get("chat") or {}
+              if "id" in c:
+                  name = c.get("username") or c.get("first_name") or c.get("title") or ""
+                  chats[c["id"]] = name
+
+          print("-" * 60)
+          if not chats:
+              print(f"⚠️ @{uname} 이 받은 메시지가 없습니다.")
+              print(f"   1) 텔레그램에서 @{uname} 대화방 → START → 'hi' 전송")
+              print("   2) 이 워크플로를 다시 Run 하세요.")
+          else:
+              print("👇 아래 숫자를 TELEGRAM_CHAT_ID Secret 에 그대로 저장하세요")
+              for cid, name in chats.items():
+                  match = " (← 현재 저장값과 일치)" if saved and str(cid) == saved else ""
+                  print(f"   chat_id = {cid}   ({name}){match}")
+          print("=" * 60)
+          EOF
