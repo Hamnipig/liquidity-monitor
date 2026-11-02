@@ -1,0 +1,62 @@
+name: 유동성·신용 모니터 (일간)
+
+on:
+  schedule:
+    # GitHub cron 은 UTC 기준. 예약 실행이 10~20분 늦게 시작되는 경우가 많아
+    # 07:53 KST 에 걸어두면 보통 8시 전후에 텔레그램 도착
+    - cron: "53 22 * * 0-4"   # 평일(월~금) 07:53 KST
+  workflow_dispatch:          # Actions 탭에서 수동 실행 버튼
+
+permissions:
+  contents: write             # data/ 캐시를 저장소에 다시 커밋하기 위해 필요
+
+concurrency:
+  group: daily-monitor
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TZ: Asia/Seoul          # 차트 날짜를 한국 기준으로
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: 한글 폰트 설치
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-nanum
+
+      - name: 패키지 설치
+        run: pip install -r requirements.txt
+
+      - name: 모니터 실행 + 텔레그램 전송
+        env:
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+          KRX_API_KEY: ${{ secrets.KRX_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        # 일부 지표 수집 실패(종료코드 1)여도 전송·캐시 저장은 계속 진행
+        run: python liquidity_credit_monitor.py --telegram || echo "::warning::일부 지표 수집 실패 - 로그 확인"
+
+      - name: 결과 이미지 보관 (Actions 실행 화면에서 14일간 다운로드 가능)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: monitor-output
+          path: output/
+          retention-days: 14
+
+      - name: 데이터 캐시 커밋 (VKOSPI·금투협 누적분)
+        if: always()
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/*.csv || true
+          git diff --cached --quiet || git commit -m "data cache $(date +%F)"
+          git push || echo "::warning::캐시 push 실패"
