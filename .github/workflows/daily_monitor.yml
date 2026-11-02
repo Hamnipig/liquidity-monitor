@@ -41,8 +41,14 @@ jobs:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        # 일부 지표 수집 실패(종료코드 1)여도 전송·캐시 저장은 계속 진행
-        run: python liquidity_credit_monitor.py --telegram || echo "::warning::일부 지표 수집 실패 - 로그 확인"
+        # 종료코드 1 = 일부 지표 수집 실패(경고만), 2 = 텔레그램 전송 실패(작업 실패 처리)
+        run: |
+          set +e
+          python liquidity_credit_monitor.py --telegram
+          code=$?
+          if [ $code -eq 2 ]; then echo "::error::텔레그램 전송 실패 - 위 '[텔레그램] 전송 실패' 줄 확인"; exit 1; fi
+          if [ $code -eq 1 ]; then echo "::warning::일부 지표 수집 실패 - 로그 확인"; fi
+          exit 0
 
       - name: 결과 이미지 보관 (Actions 실행 화면에서 14일간 다운로드 가능)
         if: always()
