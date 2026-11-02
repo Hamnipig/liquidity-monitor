@@ -1,0 +1,5 @@
+# API 키 파일은 절대 올리지 않음 (키는 GitHub Secrets 에 저장)
+.env
+output/
+__pycache__/
+*.ipynb_checkpoints
