@@ -528,26 +528,42 @@ def summary_text(results: dict, run_date: dt.date, errs: list[str]) -> str:
     return "\n".join(lines)
 
 
-def send_telegram(png: Path, text: str) -> None:
-    tok, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
+def send_telegram(png: Path, text: str) -> bool:
+    """성공 시 True. 실패 원인을 텔레그램 API 응답(description)까지 출력."""
+    tok = (os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+    chat = (os.getenv("TELEGRAM_CHAT_ID") or "").strip()
     if not (tok and chat):
-        print("[텔레그램] TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID 미설정 → 전송 생략")
-        return
+        print("[텔레그램] 전송 실패: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID 미설정 "
+              f"(토큰 {'있음' if tok else '없음'}, chat_id {'있음' if chat else '없음'})")
+        return False
     # 사내망 등에서 프록시가 필요하면 .env 에 TELEGRAM_PROXY=http://주소:포트
     px = os.getenv("TELEGRAM_PROXY")
     proxies = {"https": px, "http": px} if px else None
     base = f"https://api.telegram.org/bot{tok}"
+
+    def check(r, step):
+        try:
+            js = r.json()
+        except ValueError:
+            js = {}
+        if not js.get("ok"):
+            raise RuntimeError(f"{step} 실패 (HTTP {r.status_code}): "
+                               f"{js.get('description', r.text[:200])}")
+
     try:
         with open(png, "rb") as f:
-            requests.post(f"{base}/sendPhoto", data={"chat_id": chat},
-                          files={"photo": f}, timeout=30, proxies=proxies).raise_for_status()
-        requests.post(f"{base}/sendMessage", data={"chat_id": chat, "text": text},
-                      timeout=30, proxies=proxies).raise_for_status()
-        print("[텔레그램] 전송 완료")
-    except requests.RequestException as e:
+            check(requests.post(f"{base}/sendPhoto", data={"chat_id": chat},
+                                files={"photo": f}, timeout=60, proxies=proxies), "sendPhoto")
+        # 텔레그램 메시지 최대 4096자
+        check(requests.post(f"{base}/sendMessage", data={"chat_id": chat, "text": text[:4000]},
+                            timeout=30, proxies=proxies), "sendMessage")
+        print(f"[텔레그램] 전송 완료 (chat_id 끝자리 ...{chat[-3:]})")
+        return True
+    except Exception as e:  # noqa: BLE001
         # 오류 메시지에 봇 토큰이 노출되지 않도록 가림
         msg = str(e).replace(tok, "***TOKEN***")
         print(f"[텔레그램] 전송 실패: {type(e).__name__}: {msg[:300]}")
+        return False
 
 
 def main() -> int:
@@ -580,8 +596,8 @@ def main() -> int:
                                                                       encoding="utf-8-sig")
     print(text)
     print(f"\n저장: {png}\n      {txt}\n      {csv}")
-    if a.telegram:
-        send_telegram(png, text)
+    if a.telegram and not send_telegram(png, text):
+        return 2          # 텔레그램 실패는 종료코드 2 (GitHub Actions 에서 빨간 X 로 표시)
     return 0 if not errs else 1
 
 
