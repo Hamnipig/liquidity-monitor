@@ -550,20 +550,28 @@ def send_telegram(png: Path, text: str) -> bool:
             raise RuntimeError(f"{step} 실패 (HTTP {r.status_code}): "
                                f"{js.get('description', r.text[:200])}")
 
-    try:
-        with open(png, "rb") as f:
-            check(requests.post(f"{base}/sendPhoto", data={"chat_id": chat},
-                                files={"photo": f}, timeout=60, proxies=proxies), "sendPhoto")
-        # 텔레그램 메시지 최대 4096자
-        check(requests.post(f"{base}/sendMessage", data={"chat_id": chat, "text": text[:4000]},
-                            timeout=30, proxies=proxies), "sendMessage")
-        print(f"[텔레그램] 전송 완료 (chat_id 끝자리 ...{chat[-3:]})")
-        return True
-    except Exception as e:  # noqa: BLE001
-        # 오류 메시지에 봇 토큰이 노출되지 않도록 가림
-        msg = str(e).replace(tok, "***TOKEN***")
-        print(f"[텔레그램] 전송 실패: {type(e).__name__}: {msg[:300]}")
-        return False
+    # 여러 방: 쉼표(,)·세미콜론·공백·줄바꿈으로 구분. 예) 123456789,-1001234567890,@my_channel
+    import re
+    chats = [c for c in re.split(r"[,;\s]+", chat) if c]
+    ok_all = True
+    for c in chats:
+        try:
+            with open(png, "rb") as f:
+                check(requests.post(f"{base}/sendPhoto", data={"chat_id": c},
+                                    files={"photo": f}, timeout=60, proxies=proxies), "sendPhoto")
+            # 텔레그램 메시지 최대 4096자
+            check(requests.post(f"{base}/sendMessage", data={"chat_id": c, "text": text[:4000]},
+                                timeout=30, proxies=proxies), "sendMessage")
+            print(f"[텔레그램] 전송 완료 (chat_id 끝자리 ...{c[-3:]})")
+        except Exception as e:  # noqa: BLE001
+            ok_all = False
+            # 오류 메시지에 봇 토큰이 노출되지 않도록 가림
+            msg = str(e).replace(tok, "***TOKEN***")
+            print(f"[텔레그램] 전송 실패 (chat_id 끝자리 ...{c[-3:]}): "
+                  f"{type(e).__name__}: {msg[:300]}")
+    print(f"[텔레그램] {len(chats)}곳 중 "
+          f"{len(chats) if ok_all else '일부'} 전송 {'성공' if ok_all else '실패 - 위 줄 확인'}")
+    return ok_all
 
 
 def main() -> int:
