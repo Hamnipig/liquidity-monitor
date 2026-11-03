@@ -2,10 +2,12 @@ name: 유동성·신용 모니터 (일간)
 
 on:
   schedule:
-    # GitHub cron 은 UTC 기준. 예약 실행이 10~20분 늦게 시작되는 경우가 많아
-    # 07:53 KST 에 걸어두면 보통 8시 전후에 텔레그램 도착
-    - cron: "53 22 * * 0-4"   # 평일(월~금) 07:53 KST
-  workflow_dispatch:          # Actions 탭에서 수동 실행 버튼
+    # GitHub 예약 실행은 지연되거나 누락되는 경우가 있어 예비 시각을 2개 더 둠.
+    # 하루 한 번 보내면 data/last_sent.txt 에 날짜를 기록하고, 이후 예비 실행은 바로 종료(약 20초).
+    - cron: "53 22 * * 0-4"   # 평일 07:53 KST (기본)
+    - cron: "37 23 * * 0-4"   # 평일 08:37 KST (예비 1)
+    - cron: "23 1 * * 1-5"    # 평일 10:23 KST (예비 2)
+  workflow_dispatch:          # Actions 탭에서 수동 실행 버튼 (항상 실행)
 
 permissions:
   contents: write             # data/ 캐시를 저장소에 다시 커밋하기 위해 필요
@@ -23,18 +25,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 오늘 이미 보냈는지 확인
+        id: chk
+        run: |
+          today=$(date +%F)
+          last=$(cat data/last_sent.txt 2>/dev/null || echo none)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$last" = "$today" ]; then
+            echo "오늘($today) 이미 전송됨 → 이번 예비 실행은 건너뜀"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "마지막 전송: $last → 실행"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-python@v5
+        if: steps.chk.outputs.skip != 'true'
         with:
           python-version: "3.11"
           cache: pip
 
       - name: 한글 폰트 설치
+        if: steps.chk.outputs.skip != 'true'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-nanum
 
       - name: 패키지 설치
+        if: steps.chk.outputs.skip != 'true'
         run: pip install -r requirements.txt
 
       - name: 모니터 실행 + 텔레그램 전송
+        if: steps.chk.outputs.skip != 'true'
         env:
           ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
           KRX_API_KEY: ${{ secrets.KRX_API_KEY }}
@@ -48,21 +67,23 @@ jobs:
           code=$?
           if [ $code -eq 2 ]; then echo "::error::텔레그램 전송 실패 - 위 '[텔레그램] 전송 실패' 줄 확인"; exit 1; fi
           if [ $code -eq 1 ]; then echo "::warning::일부 지표 수집 실패 - 로그 확인"; fi
+          mkdir -p data && date +%F > data/last_sent.txt
           exit 0
 
       - name: 결과 이미지 보관 (Actions 실행 화면에서 14일간 다운로드 가능)
-        if: always()
+        if: always() && steps.chk.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: monitor-output
           path: output/
           retention-days: 14
 
-      - name: 데이터 캐시 커밋 (VKOSPI·금투협 누적분)
-        if: always()
+      - name: 데이터 캐시 커밋 (VKOSPI·금투협 누적분 + 전송일)
+        if: always() && steps.chk.outputs.skip != 'true'
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/*.csv || true
+          git add data/*.csv data/last_sent.txt 2>/dev/null || true
           git diff --cached --quiet || git commit -m "data cache $(date +%F)"
+          git pull --rebase -q || true
           git push || echo "::warning::캐시 push 실패"
