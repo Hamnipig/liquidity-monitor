@@ -588,7 +588,10 @@ def main() -> int:
     for ind in INDICATORS:
         s = series.get(ind["key"])
         if s is not None and len(s.dropna()) > 20:
-            results[ind["key"]] = stats(s, ind["rules"])
+            try:                       # 한 지표 계산 오류가 전체 발송을 막지 않도록
+                results[ind["key"]] = stats(s, ind["rules"])
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"{ind['title']} 계산 오류: {type(e).__name__}: {e}")
 
     tag = f"{run_date:%Y%m%d}" + ("_demo" if a.demo else "")
     png, txt, csv = (OUT_DIR / f"monitor_{tag}.png", OUT_DIR / f"monitor_{tag}.txt",
@@ -604,10 +607,39 @@ def main() -> int:
                                                                       encoding="utf-8-sig")
     print(text)
     print(f"\n저장: {png}\n      {txt}\n      {csv}")
-    if a.telegram and not send_telegram(png, text):
-        return 2          # 텔레그램 실패는 종료코드 2 (GitHub Actions 에서 빨간 X 로 표시)
-    return 0 if not errs else 1
+    if a.telegram:
+        if not send_telegram(png, text):
+            return 2      # 텔레그램 실패 → GitHub Actions 빨간 X
+        # 실제로 보낸 날만 기록 (예비 실행 중복 방지용)
+        DATA_DIR.mkdir(exist_ok=True)
+        (DATA_DIR / "last_sent.txt").write_text(f"{run_date:%Y-%m-%d}\n", encoding="utf-8")
+    return 0 if not errs else 3   # 3 = 일부 지표 수집 실패(경고만)
+
+
+def notify_crash(err: str) -> None:
+    """스크립트가 중간에 멈추면 텔레그램으로 짧은 오류 알림이라도 보냄."""
+    tok = (os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+    chat = (os.getenv("TELEGRAM_CHAT_ID") or "").strip()
+    if not (tok and chat) or "--telegram" not in sys.argv:
+        return
+    import re
+    for c in [c for c in re.split(r"[,;\s]+", chat) if c]:
+        try:
+            requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
+                          data={"chat_id": c, "text": f"⚠️ 유동성·신용 모니터 실행 오류 "
+                                f"{dt.date.today():%m/%d}\n{err[:3500]}"}, timeout=30)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except SystemExit:
+        raise
+    except Exception as e:  # noqa: BLE001
+        import traceback
+        traceback.print_exc()
+        tok = os.getenv("TELEGRAM_BOT_TOKEN") or "\0"
+        notify_crash(f"{type(e).__name__}: {e}".replace(tok, "***TOKEN***"))
+        sys.exit(4)       # 4 = 스크립트 중단 → GitHub Actions 빨간 X
