@@ -60,15 +60,18 @@ jobs:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        # 종료코드 1 = 일부 지표 수집 실패(경고만), 2 = 텔레그램 전송 실패(작업 실패 처리)
+        # 종료코드 0 = 정상, 3 = 일부 지표 수집 실패(경고), 2 = 텔레그램 실패, 그 외 = 스크립트 중단
+        # data/last_sent.txt 는 스크립트가 '실제로 전송한 경우에만' 기록
         run: |
           set +e
           python liquidity_credit_monitor.py --telegram
           code=$?
-          if [ $code -eq 2 ]; then echo "::error::텔레그램 전송 실패 - 위 '[텔레그램] 전송 실패' 줄 확인"; exit 1; fi
-          if [ $code -eq 1 ]; then echo "::warning::일부 지표 수집 실패 - 로그 확인"; fi
-          mkdir -p data && date +%F > data/last_sent.txt
-          exit 0
+          case $code in
+            0) exit 0 ;;
+            3) echo "::warning::일부 지표 수집 실패 - 로그의 '수집오류' 줄 확인"; exit 0 ;;
+            2) echo "::error::텔레그램 전송 실패 - 위 '[텔레그램] 전송 실패' 줄 확인"; exit 1 ;;
+            *) echo "::error::스크립트 중단(종료코드 $code) - 위 Traceback 확인"; exit 1 ;;
+          esac
 
       - name: 결과 이미지 보관 (Actions 실행 화면에서 14일간 다운로드 가능)
         if: always() && steps.chk.outputs.skip != 'true'
