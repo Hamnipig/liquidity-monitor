@@ -103,6 +103,7 @@ def send_telegram(text: str, photo: Path | None) -> bool:
         return False
     base = f"https://api.telegram.org/bot{tok}"
     ok = True
+    mask = lambda c: f"...{c[-3:]}"               # 공개 로그에 채팅방 ID 전체가 남지 않도록
     for chat in chats:
         try:
             if photo and photo.exists():
@@ -110,17 +111,17 @@ def send_telegram(text: str, photo: Path | None) -> bool:
                     r = requests.post(f"{base}/sendPhoto", data=dict(chat_id=chat, caption="한국주식 비중 신호"),
                                       files=dict(photo=f), timeout=60)
                 if not r.ok:
-                    print(f"[텔레그램] 사진 전송 실패 chat={chat}: {r.json().get('description')}")
+                    print(f"[텔레그램] 사진 전송 실패 chat={mask(chat)}: {r.json().get('description')}")
             r = requests.post(f"{base}/sendMessage", data=dict(chat_id=chat, text=text,
                                                               disable_web_page_preview="true"), timeout=60)
             if r.ok:
-                print(f"[텔레그램] 전송 완료 chat={chat}")
+                print(f"[텔레그램] 전송 완료 chat={mask(chat)}")
             else:
                 ok = False
-                print(f"[텔레그램] 전송 실패 chat={chat}: {r.json().get('description')}")
+                print(f"[텔레그램] 전송 실패 chat={mask(chat)}: {r.json().get('description')}")
         except Exception as e:  # noqa: BLE001
             ok = False
-            print(f"[텔레그램] 전송 실패 chat={chat}: {type(e).__name__}: {str(e).replace(tok, '***')}")
+            print(f"[텔레그램] 전송 실패 chat={mask(chat)}: {type(e).__name__}: {str(e).replace(tok, '***')}")
     return ok
 
 
