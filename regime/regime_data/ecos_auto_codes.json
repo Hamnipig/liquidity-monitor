@@ -1,0 +1,105 @@
+{
+ "kr_exports": {
+  "table": "901Y118",
+  "table_name": "3.2.1. 수출입 총괄",
+  "items": [
+   "T002"
+  ],
+  "names": [
+   "수출금액"
+  ],
+  "start": "200001",
+  "end": "202609",
+  "unit": "천불",
+  "manual": true
+ },
+ "kr_semi_export_value": {
+  "table": "403Y001",
+  "table_name": "3.3.1.1.1. 수출금액지수",
+  "items": [
+   "30911AA"
+  ],
+  "names": [
+   "반도체"
+  ],
+  "start": "200001",
+  "end": "202610",
+  "unit": "2020=100",
+  "manual": true
+ },
+ "kr_semi_export_price": {
+  "table": "402Y014",
+  "table_name": "4.3.1.1. 수출물가지수(기본분류)",
+  "items": [
+   "30911AA",
+   "D"
+  ],
+  "names": [
+   "반도체",
+   "달러기준"
+  ],
+  "start": "197101",
+  "end": "202610",
+  "unit": "2020=100",
+  "manual": true
+ },
+ "kr_bsi_mfg": {
+  "table": "512Y015",
+  "table_name": "6.1.1.3. 기업경기조사(매출액가중 실적)",
+  "items": [
+   "C0000",
+   "AA"
+  ],
+  "names": [
+   "제조업",
+   "업황실적BSI"
+  ],
+  "start": "200908",
+  "end": "202611",
+  "unit": null,
+  "manual": true
+ },
+ "kr_esi": {
+  "table": "513Y001",
+  "table_name": "6.3. 경제심리지수",
+  "items": [
+   "E2000"
+  ],
+  "names": [
+   "경제심리지수(순환변동치)"
+  ],
+  "start": "200301",
+  "end": "202611",
+  "unit": null,
+  "manual": true
+ },
+ "kr_lei_cycle": {
+  "table": "901Y067",
+  "table_name": "8.1.2. 경기종합지수",
+  "items": [
+   "I16E"
+  ],
+  "names": [
+   "선행지수순환변동치"
+  ],
+  "start": "197001",
+  "end": "202609",
+  "unit": "2020=100",
+  "manual": true
+ },
+ "kr_cei_cycle": {
+  "table": "901Y067",
+  "table_name": "8.1.2. 경기종합지수",
+  "items": [
+   "I16D"
+  ],
+  "names": [
+   "동행지수순환변동치"
+  ],
+  "start": "197001",
+  "end": "202609",
+  "unit": "2020=100",
+  "manual": true
+ },
+ "_v": 2
+}

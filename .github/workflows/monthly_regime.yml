@@ -1,0 +1,108 @@
+name: 한국주식 비중 신호 (월간)
+
+on:
+  schedule:
+    # 매월 2일 09:17 KST (기본), 3일 12:41 KST (예비). 이미 보낸 달이면 예비 실행은 바로 종료.
+    - cron: "17 0 2 * *"
+    - cron: "41 3 3 * *"
+  workflow_dispatch:          # Actions 탭에서 수동 실행 (항상 실행)
+
+permissions:
+  contents: write             # 패널·신호 기록을 저장소에 커밋
+
+concurrency:
+  group: monthly-regime
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TZ: Asia/Seoul
+    defaults:
+      run:
+        working-directory: regime
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 이번 달 신호를 이미 보냈는지 확인
+        id: chk
+        run: |
+          target=$(date -d "$(date +%Y-%m-01) -1 day" +%Y-%m)
+          last=$(cat regime_data/last_signal.txt 2>/dev/null || echo none)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$last" = "$target" ]; then
+            echo "기준월 $target 신호는 이미 전송됨 → 건너뜀"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "마지막 전송 기준월: $last → 실행"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.chk.outputs.skip != 'true'
+        with:
+          python-version: "3.11"
+
+      - name: 한글 폰트·패키지 설치
+        if: steps.chk.outputs.skip != 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-nanum
+          pip install -q -r requirements.txt
+
+      - name: 데이터 수집 (ECOS·FRED·KOSIS·KRX·금투협)
+        id: collect
+        if: steps.chk.outputs.skip != 'true'
+        env:
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          KOSIS_API_KEY: ${{ secrets.KOSIS_API_KEY }}
+          KRX_ID: ${{ secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_PW }}
+        # 종료코드 0 정상, 3 일부 지표 실패(이전 캐시가 있으면 그것을 사용) → 경고만 남기고 계속
+        run: |
+          set +e
+          python regime_data_panel.py --refresh 2>&1 | tee collect.log
+          code=${PIPESTATUS[0]}
+          n=$(grep -c '^ ✗' collect.log || true)
+          if [ "$code" = "3" ]; then
+            echo "::warning::수집 경고 ${n}건 - 로그의 '수집 실패' 확인"
+            echo "warn=데이터 수집 경고 ${n}건 (일부 지표가 이전 값일 수 있음)" >> "$GITHUB_OUTPUT"
+          elif [ "$code" != "0" ]; then
+            echo "::error::수집 중단(종료코드 $code)"; exit 1
+          fi
+
+      - name: 신호 계산 + 텔레그램 전송
+        if: steps.chk.outputs.skip != 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set +e
+          python monthly_signal.py --telegram --warn "${{ steps.collect.outputs.warn }}"
+          code=$?
+          case $code in
+            0) exit 0 ;;
+            2) echo "::error::텔레그램 전송 실패 - 위 '[텔레그램]' 줄 확인"; exit 1 ;;
+            *) echo "::error::신호 계산 중단(종료코드 $code) - 위 Traceback 확인"; exit 1 ;;
+          esac
+
+      - name: 차트 보관 (14일)
+        if: always() && steps.chk.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: regime-output
+          path: |
+            regime/output/
+            regime/collect.log
+          retention-days: 14
+
+      - name: 패널·신호 기록 커밋 (대시보드 자동 갱신에 사용)
+        if: always() && steps.chk.outputs.skip != 'true'
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add regime_data/ panel.json 2>/dev/null || true
+          git diff --cached --quiet || git commit -q -m "regime panel $(date +%F)"
+          git pull --rebase -q || true
+          git push || echo "::warning::push 실패"
