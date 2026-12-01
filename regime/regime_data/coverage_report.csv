@@ -1,0 +1,53 @@
+﻿column,axis,source,lag_m,first,last,n_months,missing_pct
+kr_cd91,cash,ECOS 817Y002/010502000,0.0,2000-01-31,2026-11-30,323,0.0
+us_cfnai_ma3,growth,FRED CFNAIMA3,1.0,2000-01-31,2026-11-30,323,0.0
+us_claims,growth,FRED ICSA,0.0,2000-01-31,2026-11-30,323,0.0
+kr_oecd_cli,growth,FRED KORLOLITOAASTSAM,2.0,2000-01-31,2026-12-31,324,0.0
+kr_exports,growth,ECOS 901Y118 수출금액,1.0,2000-02-29,2026-10-31,321,0.0
+kr_semi_export_value,growth,ECOS 403Y001 반도체,1.0,2000-02-29,2026-11-30,322,0.0
+kr_semi_export_price,growth,ECOS 402Y014 반도체/달러기준,1.0,2000-02-29,2026-11-30,322,0.0
+kr_lei_cycle,growth,ECOS 901Y067 선행지수순환변동치,1.0,2000-02-29,2026-11-30,322,0.0
+kr_cei_cycle,growth,ECOS 901Y067 동행지수순환변동치,1.0,2000-02-29,2026-11-30,322,0.0
+kr_mfg_shipment,growth,KOSIS DT_1F02001 전국 / 제조업 생산자제품 출하지수(원지수),1.0,2000-02-29,2026-11-30,322,0.0
+kr_mfg_inventory,growth,KOSIS DT_1F02001 전국 / 제조업 생산자제품 재고지수(원지수),1.0,2000-02-29,2026-11-30,322,0.0
+kr_semi_shipment,growth,KOSIS DT_1F02001 전국 / 반도체 제조업 생산자제품 출하지수(원지수),1.0,2000-02-29,2026-11-30,322,0.0
+kr_semi_inventory,growth,KOSIS DT_1F02001 전국 / 반도체 제조업 생산자제품 재고지수(원지수),1.0,2000-02-29,2026-11-30,322,0.0
+kr_inv_cycle,growth,KOSIS 제조업 출하 전년비 - 재고 전년비 (%p),1.0,2001-02-28,2026-11-30,310,0.0
+kr_esi,growth,ECOS 513Y001 경제심리지수(순환변동치),0.0,2003-01-31,2026-11-30,287,0.0
+kr_bsi_mfg,growth,ECOS 512Y015 제조업/업황실적BSI,0.0,2009-08-31,2026-11-30,208,0.0
+us_recession,label,FRED USREC,0.0,2000-01-31,2026-10-31,322,0.0
+kr_ktb3,liq,ECOS 817Y002/010200000,0.0,2000-01-31,2026-11-30,323,0.0
+kr_base_rate,liq,ECOS 722Y001/0101000,0.0,2000-01-31,2026-10-31,322,0.0
+kr_foreign_net,liq,KRX 외국인 순매수(조원),0.0,2000-01-31,2026-12-31,324,0.0
+kr_ktb10,liq,ECOS 817Y002/010210000,0.0,2000-12-31,2026-11-30,312,0.0
+kr_foreign_net_pct,liq,KRX 외국인 순매수/시총(%),0.0,2001-06-30,2026-12-31,307,0.0
+mkt_level,mkt,KRX(pykrx)+ECOS,0.0,2000-01-31,2026-12-31,324,0.0
+mkt_dy,mkt,KRX(pykrx)+ECOS,0.0,2000-01-31,2026-12-31,324,0.0
+mkt_ret_px,mkt,KRX(pykrx)+ECOS,0.0,2000-02-29,2026-12-31,323,0.0
+mkt_ret_tr,mkt,KRX(pykrx)+ECOS,0.0,2000-02-29,2026-12-31,323,0.0
+cash_ret,mkt,KRX(pykrx)+ECOS,0.0,2000-02-29,2026-11-30,322,0.0
+excess_ret,mkt,KRX(pykrx)+ECOS,0.0,2000-02-29,2026-11-30,322,0.0
+mkt_rvol_1m,mkt,KRX(pykrx)+ECOS,0.0,2000-02-29,2026-12-31,323,0.0
+mkt_vs_ma10,mkt,KRX(pykrx)+ECOS,0.0,2000-10-31,2026-12-31,315,0.0
+us_baa10y,risk,FRED BAA10Y,0.0,2000-01-31,2026-11-30,323,0.0
+us_nfci,risk,FRED NFCI,0.0,2000-01-31,2026-11-30,323,0.0
+vix,risk,FRED VIXCLS,0.0,2000-01-31,2026-11-30,323,0.0
+us_10y,risk,FRED DGS10,0.0,2000-01-31,2026-11-30,323,0.0
+us_core_cpi,risk,FRED CPILFESL,1.0,2000-01-31,2026-11-30,322,0.3
+kr_aa3,risk,ECOS 817Y002/010300000,0.0,2000-01-31,2026-11-30,323,0.0
+usdkrw,risk,ECOS 731Y001/0000001,0.0,2000-01-31,2026-12-31,324,0.0
+kr_cpi,risk,ECOS 901Y009/0,1.0,2000-02-29,2026-11-30,322,0.0
+kr_bbb3,risk,ECOS 817Y002/010320000,0.0,2000-09-30,2026-11-30,315,0.0
+us_bei10,risk,FRED T10YIE,0.0,2003-01-31,2026-11-30,287,0.0
+usd_broad,risk,FRED DTWEXBGS,0.0,2006-01-31,2026-11-30,251,0.0
+y_excess_1m,target,KRX(pykrx)+ECOS,0.0,2000-01-31,2026-10-31,322,0.0
+y_mdd_1m,target,KRX(pykrx)+ECOS,0.0,2000-01-31,2026-10-31,322,0.0
+y_excess_3m,target,KRX(pykrx)+ECOS,0.0,2000-01-31,2026-08-31,320,0.0
+y_mdd_3m,target,KRX(pykrx)+ECOS,0.0,2000-01-31,2026-08-31,320,0.0
+kospi_dy,val,KRX kospi dy,0.0,2000-01-31,2026-11-30,323,0.0
+kosdaq_per,val,KRX kosdaq per,0.0,2000-01-31,2026-11-30,275,14.9
+kospi_per,val,KRX kospi per,0.0,2000-04-30,2026-11-30,320,0.0
+kosdaq_dy,val,KRX kosdaq dy,0.0,2001-04-30,2026-11-30,308,0.0
+kospi_pbr,val,KRX kospi pbr,0.0,2002-04-30,2026-11-30,296,0.0
+kosdaq_pbr,val,KRX kosdaq pbr,0.0,2005-10-31,2026-11-30,254,0.0
+is_partial_month,,,,2000-01-31,2026-12-31,324,0.0

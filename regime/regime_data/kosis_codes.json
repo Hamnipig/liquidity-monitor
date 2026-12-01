@@ -1,0 +1,34 @@
+{
+ "kr_mfg_shipment": {
+  "itmId": "T11",
+  "itm_nm": "생산자제품 출하지수(원지수)",
+  "objC1": "00",
+  "objC2": "C",
+  "names": "전국 / 제조업",
+  "unit": "2020＝100"
+ },
+ "kr_mfg_inventory": {
+  "itmId": "T12",
+  "itm_nm": "생산자제품 재고지수(원지수)",
+  "objC1": "00",
+  "objC2": "C",
+  "names": "전국 / 제조업",
+  "unit": "2020＝100"
+ },
+ "kr_semi_shipment": {
+  "itmId": "T11",
+  "itm_nm": "생산자제품 출하지수(원지수)",
+  "objC1": "00",
+  "objC2": "C261",
+  "names": "전국 / 반도체 제조업",
+  "unit": "2020＝100"
+ },
+ "kr_semi_inventory": {
+  "itmId": "T12",
+  "itm_nm": "생산자제품 재고지수(원지수)",
+  "objC1": "00",
+  "objC2": "C261",
+  "names": "전국 / 반도체 제조업",
+  "unit": "2020＝100"
+ }
+}
