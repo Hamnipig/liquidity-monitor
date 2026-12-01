@@ -58,6 +58,7 @@ jobs:
           ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
           KRX_API_KEY: ${{ secrets.KRX_API_KEY }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         # 종료코드 0 = 정상, 3 = 일부 지표 수집 실패(경고), 2 = 텔레그램 실패, 그 외 = 스크립트 중단

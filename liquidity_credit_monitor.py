@@ -160,6 +160,63 @@ def fetch_kofia(start: dt.date, end: dt.date) -> pd.DataFrame:
     fetch_from = (max(start, pd.Timestamp(old.index.max()).date() - dt.timedelta(days=10))
                   if len(old) else start)
 
+    try:                                        # 1순위: 공공데이터포털 (해외 서버에서도 접속됨)
+        new = fetch_kofia_public(fetch_from, end)
+    except Exception as e:  # noqa: BLE001
+        print(f"[금투협] 공공데이터 API 실패 → 금투협 사이트 시도: {str(e)[:100]}")
+        new = _fetch_kofia_site(fetch_from, end)
+    new = new[[c for c in ("credit", "deposit", "forced_sale") if c in new.columns]]
+    df = pd.concat([old, new]) if len(old) else new
+    df = df[~df.index.duplicated(keep="last")].sort_index()
+    df.rename_axis("date").to_csv(cache)
+    return df
+
+
+# 금투협 통계를 공공데이터포털 API로 받기 (금투협 사이트가 해외 서버 접속을 막은 뒤 대체 경로)
+#  금융위원회_금융투자협회종합통계정보: 신용공여 잔고추이(crdTrFingWhl), 증시자금추이(invrDpsgAmt,
+#  brkTrdUcolMnyVsOppsTrdAmt = 위탁매매 미수금 대비 실제 반대매매금액). 단위 원 → 백만원 변환. 이력 약 5년.
+KOFIA_PUB = "https://apis.data.go.kr/1160100/service/GetKofiaStatisticsInfoService"
+KOFIA_PUB_FIELDS = {"getGrantingOfCreditBalanceInfo": {"crdTrFingWhl": "credit"},
+                    "getSecuritiesMarketTotalCapitalInfo": {"invrDpsgAmt": "deposit",
+                                                            "brkTrdUcolMnyVsOppsTrdAmt": "forced_sale"}}
+
+
+def fetch_kofia_public(start, end) -> pd.DataFrame:
+    key = (os.getenv("DATA_GO_KR_KEY") or "").strip()
+    if not key:
+        raise RuntimeError("DATA_GO_KR_KEY 미설정")
+    rows: dict = {}
+    for op, fmap in KOFIA_PUB_FIELDS.items():
+        page = 1
+        while True:
+            p = dict(serviceKey=key, resultType="json", numOfRows=1000, pageNo=page,
+                     beginBasDt=f"{start:%Y%m%d}", endBasDt=f"{end:%Y%m%d}")
+            r = requests.get(f"{KOFIA_PUB}/{op}", params=p, timeout=60)
+            try:
+                js = r.json()["response"]
+            except Exception:  # noqa: BLE001
+                raise RuntimeError(f"공공데이터 {op} 응답 오류 HTTP {r.status_code}: "
+                                   f"{r.text.replace(key, '***')[:150]}")
+            if js.get("header", {}).get("resultCode") != "00":
+                raise RuntimeError(f"공공데이터 {op}: {js.get('header')}")
+            body = js.get("body", {})
+            items = body.get("items", {}).get("item", []) or []
+            items = items if isinstance(items, list) else [items]
+            for it in items:
+                d = pd.Timestamp(str(it["basDt"]))
+                for f, name in fmap.items():
+                    v = it.get(f)
+                    if v not in (None, ""):
+                        rows.setdefault(d, {})[name] = float(v) / 1e6
+            if page * 1000 >= int(body.get("totalCount") or 0):
+                break
+            page += 1
+    if not rows:
+        raise RuntimeError("공공데이터 금투협 응답 없음")
+    return pd.DataFrame.from_dict(rows, orient="index").sort_index()
+
+
+def _fetch_kofia_site(fetch_from, end) -> pd.DataFrame:
     sess = requests.Session()
     sess.headers.update({"User-Agent": "Mozilla/5.0", "Referer": KOFIA_WARMUP})
     sess.get(KOFIA_WARMUP, timeout=30)          # 세션 쿠키 확보
@@ -185,11 +242,7 @@ def fetch_kofia(start: dt.date, end: dt.date) -> pd.DataFrame:
                     v = row.get(col)
                     if v not in (None, ""):
                         rows.setdefault(d, {})[name] = float(str(v).replace(",", ""))
-    new = pd.DataFrame.from_dict(rows, orient="index")
-    df = pd.concat([old, new]) if len(old) else new
-    df = df[~df.index.duplicated(keep="last")].sort_index()
-    df.rename_axis("date").to_csv(cache)
-    return df
+    return pd.DataFrame.from_dict(rows, orient="index")
 
 
 def fetch_fred(series_id: str, start: dt.date) -> pd.Series:

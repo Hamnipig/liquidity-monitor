@@ -558,6 +558,50 @@ def fetch_kofia(start: dt.date, end: dt.date) -> pd.DataFrame:
     return pd.DataFrame.from_dict(rows, orient="index").sort_index()
 
 
+# 금투협 통계를 공공데이터포털 API로 받기 (금투협 사이트가 해외 서버 접속을 막은 뒤 대체 경로)
+#  금융위원회_금융투자협회종합통계정보: 신용공여 잔고추이(crdTrFingWhl), 증시자금추이(invrDpsgAmt,
+#  brkTrdUcolMnyVsOppsTrdAmt = 위탁매매 미수금 대비 실제 반대매매금액). 단위 원 → 백만원 변환. 이력 약 5년.
+KOFIA_PUB = "https://apis.data.go.kr/1160100/service/GetKofiaStatisticsInfoService"
+KOFIA_PUB_FIELDS = {"getGrantingOfCreditBalanceInfo": {"crdTrFingWhl": "credit"},
+                    "getSecuritiesMarketTotalCapitalInfo": {"invrDpsgAmt": "deposit",
+                                                            "brkTrdUcolMnyVsOppsTrdAmt": "forced_sale"}}
+
+
+def fetch_kofia_public(start, end) -> pd.DataFrame:
+    key = (os.getenv("DATA_GO_KR_KEY") or "").strip()
+    if not key:
+        raise RuntimeError("DATA_GO_KR_KEY 미설정")
+    rows: dict = {}
+    for op, fmap in KOFIA_PUB_FIELDS.items():
+        page = 1
+        while True:
+            p = dict(serviceKey=key, resultType="json", numOfRows=1000, pageNo=page,
+                     beginBasDt=f"{start:%Y%m%d}", endBasDt=f"{end:%Y%m%d}")
+            r = requests.get(f"{KOFIA_PUB}/{op}", params=p, timeout=60)
+            try:
+                js = r.json()["response"]
+            except Exception:  # noqa: BLE001
+                raise RuntimeError(f"공공데이터 {op} 응답 오류 HTTP {r.status_code}: "
+                                   f"{r.text.replace(key, '***')[:150]}")
+            if js.get("header", {}).get("resultCode") != "00":
+                raise RuntimeError(f"공공데이터 {op}: {js.get('header')}")
+            body = js.get("body", {})
+            items = body.get("items", {}).get("item", []) or []
+            items = items if isinstance(items, list) else [items]
+            for it in items:
+                d = pd.Timestamp(str(it["basDt"]))
+                for f, name in fmap.items():
+                    v = it.get(f)
+                    if v not in (None, ""):
+                        rows.setdefault(d, {})[name] = float(v) / 1e6
+            if page * 1000 >= int(body.get("totalCount") or 0):
+                break
+            page += 1
+    if not rows:
+        raise RuntimeError("공공데이터 금투협 응답 없음")
+    return pd.DataFrame.from_dict(rows, orient="index").sort_index()
+
+
 # ---------------------------------------------------------------------------
 # 월간 정렬
 # ---------------------------------------------------------------------------
@@ -740,7 +784,19 @@ def main() -> int:
         since = START if kf is None or (a.refresh and a.kofia_full) else \
             (kf.index.max() - pd.Timedelta(days=15)).date()
         try:
-            new = fetch_kofia(since, end)
+            try:
+                new = fetch_kofia_public(since, end)              # 1순위: 공공데이터포털
+                src = "공공데이터포털"
+            except Exception as e1:  # noqa: BLE001
+                print(f"  (금투협 공공데이터 API 실패 → 금투협 사이트 시도: {str(e1)[:100]})")
+                new = fetch_kofia(since, end)
+                src = "금투협 사이트"
+            if kf is not None:                                     # 겹치는 날짜로 값 일치 확인
+                ov = new.index.intersection(kf.index)
+                if len(ov):
+                    rel = ((new.loc[ov] - kf.loc[ov, new.columns]).abs() / kf.loc[ov, new.columns].abs()).max()
+                    print(f"  KOFIA({src}) 기존 캐시와 겹치는 {len(ov)}일 최대 상대오차: "
+                          + ", ".join(f"{c} {v:.2e}" for c, v in rel.items()))
             kf = new if kf is None else new.combine_first(kf)
         except Exception as e:  # noqa: BLE001
             if kf is None:
