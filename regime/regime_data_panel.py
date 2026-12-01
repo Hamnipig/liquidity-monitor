@@ -528,14 +528,24 @@ def fetch_kofia(start: dt.date, end: dt.date) -> pd.DataFrame:
     """금투협 신용융자·예탁금·반대매매 (백만원). 월 단위 조회."""
     sess = requests.Session()
     sess.headers.update({"User-Agent": "Mozilla/5.0", "Referer": KOFIA_WARMUP})
-    sess.get(KOFIA_WARMUP, timeout=30)
+    try:
+        sess.get(KOFIA_WARMUP, timeout=60)     # 세션 쿠키 (실패해도 조회는 시도)
+    except Exception:  # noqa: BLE001
+        pass
     rows: dict = {}
     for a in pd.date_range(start, end, freq="MS"):
         b = min((a + pd.offsets.MonthEnd(0)).date(), end)
         for obj, fmap in KOFIA_FIELDS.items():
             body = {"dmSearch": {"tmpV40": "1000000", "tmpV41": "1", "tmpV1": "D",
                                  "tmpV45": f"{a:%Y%m%d}", "tmpV46": f"{b:%Y%m%d}", "OBJ_NM": obj}}
-            js = sess.post(KOFIA_URL, json=body, timeout=40).json()
+            for k in range(3):
+                try:
+                    js = sess.post(KOFIA_URL, json=body, timeout=60).json()
+                    break
+                except Exception:  # noqa: BLE001
+                    if k == 2:
+                        raise
+                    time.sleep(5 * (k + 1))
             for row in js.get("ds1", []):
                 d = pd.Timestamp(str(row.get("TMPV1", "")).replace("/", "").replace("-", "")[:8])
                 for col, name in fmap.items():
@@ -643,6 +653,7 @@ def build_market(kospi: pd.DataFrame, kosdaq: pd.DataFrame | None,
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--refresh", action="store_true", help="캐시 무시하고 다시 받기")
+    ap.add_argument("--kofia-full", action="store_true", help="금투협을 2000년부터 다시 받기 (--refresh 와 함께)")
     ap.add_argument("--find", metavar="키워드", help="ECOS 통계표 코드 검색")
     ap.add_argument("--resolve", action="store_true",
                     help="ECOS 자동 탐색 코드를 다시 찾고 결과만 출력 (데이터 수집 안 함)")
@@ -718,13 +729,30 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001
             errs.append(f"ECOS {table}/{item} ({name}): {e}")
 
-    # 금투협 (첫 실행은 월 단위로 2000년부터 받아 시간이 걸림)
+    # 금투협: 기존 캐시 + 최근분만 추가로 받음 (전체 재조회는 요청 650회라 피함)
     try:
-        kf = cached("kofia_daily", lambda: fetch_kofia(START, end), a.refresh)
+        kp = RAW / "kofia_daily.csv"
+        kf = pd.read_csv(kp, index_col=0, parse_dates=True) if kp.exists() else None
+        daily_mon = BASE.parent / "data" / "kofia_cache.csv"     # 일간 모니터가 쌓는 캐시(같은 저장소)
+        if daily_mon.exists():
+            dm = pd.read_csv(daily_mon, index_col=0, parse_dates=True)[["credit", "deposit", "forced_sale"]]
+            kf = dm if kf is None else dm.combine_first(kf)
+        since = START if kf is None or (a.refresh and a.kofia_full) else \
+            (kf.index.max() - pd.Timedelta(days=15)).date()
+        try:
+            new = fetch_kofia(since, end)
+            kf = new if kf is None else new.combine_first(kf)
+        except Exception as e:  # noqa: BLE001
+            if kf is None:
+                raise
+            STALE.append(f"kofia_daily: {type(e).__name__}: {str(e)[:120]} (마지막 {kf.index.max():%Y-%m-%d})")
+        kf = kf.sort_index()
+        RAW.mkdir(parents=True, exist_ok=True)
+        kf.to_csv(kp)
         add("kr_credit", kf["credit"] / 1e6, "liq", 0, "KOFIA 신용융자(조원)")
         add("kr_credit_dep", kf["credit"] / kf["deposit"] * 100, "liq", 0, "KOFIA 신용/예탁금(%)")
         add("kr_forced_sale", kf["forced_sale"] / 100, "liq", 0, "KOFIA 반대매매(억원)", how="mean")
-        print(f"  ✓ KOFIA              {kf.index.min():%Y-%m} ~ {kf.index.max():%Y-%m}")
+        print(f"  ✓ KOFIA              {kf.index.min():%Y-%m} ~ {kf.index.max():%Y-%m-%d}")
     except Exception as e:  # noqa: BLE001
         errs.append(f"KOFIA: {e}")
 
